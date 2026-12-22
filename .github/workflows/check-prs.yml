@@ -4,7 +4,9 @@ name: Check pull requests
 on:
   # `pull_request_target` has a write token, so this workflow must only ever run trusted
   # base-branch code and must never checkout or execute pull request head code.
-  pull_request_target: # zizmor: ignore[dangerous-triggers] Required to manage fork PRs; no checkout or head code execution.
+  # Required to manage fork PRs; no checkout or head code execution.
+  # arbitre ignore=dangerous-triggers
+  pull_request_target:
     types:
       - opened
       - edited

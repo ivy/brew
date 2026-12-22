@@ -63,13 +63,17 @@ jobs:
           cask: false
 
       - name: Install tools
-        run: brew install actionlint shellcheck zizmor
+        run: |
+          brew tap jdx/arbitre https://github.com/jdx/arbitre
+          brew install --cask jdx/arbitre/arbitre
+          brew install shellcheck
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - run: zizmor --format sarif . > results.sarif
+      # Exit status 1 means findings, which code scanning reports.
+      - run: arbitre --online --format sarif > results.sarif || [[ "$?" -eq 1 ]]
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -81,7 +85,7 @@ jobs:
           name: results.sarif
           path: results.sarif
 
-      - name: Set up actionlint
+      - name: Set up arbitre
         run: |
           # In homebrew-core, setting `shell: /bin/bash` prevents shellcheck from running on
           # those steps, so let's change them to `shell: bash` temporarily for better linting.
@@ -92,11 +96,11 @@ jobs:
 
           echo "::add-matcher::$HOME/actionlint-matcher.json"
 
-      - run: actionlint
+      - run: arbitre --profile correctness --oneline
 
   upload_sarif:
     needs: workflow_syntax
-    # We want to always upload this even if `actionlint` failed.
+    # We want to always upload this even if `arbitre` failed.
     # This is only available on public repositories.
     if: >
       always() &&
@@ -118,4 +122,4 @@ jobs:
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: results.sarif
-          category: zizmor
+          category: arbitre
