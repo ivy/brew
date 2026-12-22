@@ -154,36 +154,37 @@ RSpec.describe Homebrew::Style do
     end
   end
 
-  describe ".run_actionlint!" do
-    let(:actionlint_result) do
+  describe ".run_arbitre!" do
+    let(:arbitre_result) do
       instance_double(SystemCommand::Result, success?: true, stdout: "", stderr: "")
     end
 
     before do
-      allow(described_class).to receive_messages(actionlint: "actionlint", shellcheck: "shellcheck")
+      allow(described_class).to receive_messages(arbitre: "arbitre", shellcheck: "shellcheck")
       allow(Tty).to receive(:color?).and_return(false)
-      allow(described_class).to receive(:system_command).and_return(actionlint_result)
+      allow(described_class).to receive(:system_command).and_return(arbitre_result)
     end
 
     context "when present" do
       let(:command_call) do
         receive(:system_command).with(
-          "actionlint",
-          args:         ["-shellcheck", "shellcheck",
-                         "-config-file", tap_config,
-                         "-ignore", "image: string; options: string",
-                         "-ignore", "label .* is unknown",
+          "arbitre",
+          args:         ["--profile", "correctness",
+                         "--shellcheck", "shellcheck",
+                         "--config-file", tap_config,
+                         "--ignore", "image: string; options: string",
+                         "--ignore", "label .* is unknown",
                          workflow],
           print_stderr: false,
           timeout:      30,
-        ).and_return(actionlint_result)
+        ).and_return(arbitre_result)
       end
 
       let(:workflows_dir) { tap_path/".github/workflows" }
 
       let(:workflow) { workflows_dir/"ci.yml" }
 
-      let(:tap_config) { tap_path/".github/actionlint.yaml" }
+      let(:tap_config) { tap_path/".github/arbitre.yaml" }
 
       def tap_path = HOMEBREW_TAP_DIRECTORY/"homebrew/homebrew-foo"
 
@@ -195,10 +196,30 @@ RSpec.describe Homebrew::Style do
         tap_config.write "self-hosted-runner:\n  labels: []\n"
       end
 
-      it "uses a tap's actionlint config" do
+      it "uses a tap's arbitre config" do
         expect(described_class).to command_call
 
-        described_class.run_actionlint!([workflow])
+        described_class.run_arbitre!([workflow])
+      end
+    end
+
+    context "when a tap has only an actionlint config" do
+      let(:tap_path) { HOMEBREW_TAP_DIRECTORY/"homebrew/homebrew-foo" }
+      let(:workflow) { tap_path/".github/workflows/ci.yml" }
+      let(:tap_config) { tap_path/".github/actionlint.yaml" }
+
+      before do
+        workflow.dirname.mkpath
+        workflow.write "name: CI"
+        tap_config.write "self-hosted-runner:\n  labels: []\n"
+      end
+
+      it "uses it" do
+        expect(described_class).to receive(:system_command)
+          .with("arbitre", hash_including(args: include("--config-file", tap_config)))
+          .and_return(arbitre_result)
+
+        described_class.run_arbitre!([workflow])
       end
     end
 
@@ -217,32 +238,34 @@ RSpec.describe Homebrew::Style do
 
       it "falls back to HOMEBREW_REPOSITORY config" do
         expect(described_class).to receive(:system_command).with(
-          "actionlint",
-          args:         ["-shellcheck", "shellcheck",
-                         "-config-file", HOMEBREW_REPOSITORY/".github/actionlint.yaml",
-                         "-ignore", "image: string; options: string",
-                         "-ignore", "label .* is unknown",
+          "arbitre",
+          args:         ["--profile", "correctness",
+                         "--shellcheck", "shellcheck",
+                         "--config-file", HOMEBREW_REPOSITORY/".github/arbitre.yaml",
+                         "--ignore", "image: string; options: string",
+                         "--ignore", "label .* is unknown",
                          workflow],
           print_stderr: false,
           timeout:      30,
-        ).and_return(actionlint_result)
+        ).and_return(arbitre_result)
 
-        described_class.run_actionlint!([workflow])
+        described_class.run_arbitre!([workflow])
       end
     end
 
     context "when files span multiple taps" do
       let(:command_call) do
         receive(:system_command).with(
-          "actionlint",
-          args:         ["-shellcheck", "shellcheck",
-                         "-config-file", HOMEBREW_REPOSITORY/".github/actionlint.yaml",
-                         "-ignore", "image: string; options: string",
-                         "-ignore", "label .* is unknown",
+          "arbitre",
+          args:         ["--profile", "correctness",
+                         "--shellcheck", "shellcheck",
+                         "--config-file", HOMEBREW_REPOSITORY/".github/arbitre.yaml",
+                         "--ignore", "image: string; options: string",
+                         "--ignore", "label .* is unknown",
                          foo_workflow, bar_workflow],
           print_stderr: false,
           timeout:      30,
-        ).and_return(actionlint_result)
+        ).and_return(arbitre_result)
       end
 
       let(:foo_workflow) { tap1_path/".github/workflows/ci.yml" }
@@ -255,12 +278,12 @@ RSpec.describe Homebrew::Style do
 
       before do
         (tap1_path/".github/workflows").mkpath
-        (tap1_path/".github/actionlint.yaml").write "self-hosted-runner:\n  labels: []\n"
+        (tap1_path/".github/arbitre.yaml").write "self-hosted-runner:\n  labels: []\n"
 
         foo_workflow.write "name: CI"
 
         (tap2_path/".github/workflows").mkpath
-        (tap2_path/".github/actionlint.yaml").write "self-hosted-runner:\n  labels: []\n"
+        (tap2_path/".github/arbitre.yaml").write "self-hosted-runner:\n  labels: []\n"
 
         bar_workflow.write "name: CI"
       end
@@ -268,7 +291,7 @@ RSpec.describe Homebrew::Style do
       it "falls back to HOMEBREW_REPOSITORY config" do
         expect(described_class).to command_call
 
-        described_class.run_actionlint!([foo_workflow, bar_workflow])
+        described_class.run_arbitre!([foo_workflow, bar_workflow])
       end
     end
   end
@@ -287,18 +310,30 @@ RSpec.describe Homebrew::Style do
     end
   end
 
-  describe ".actionlint" do
-    it "uses a matching system actionlint" do
-      formula = instance_double(Formula)
+  describe ".arbitre" do
+    it "uses a matching system arbitre" do
+      allow(described_class).to receive(:which).with("arbitre", ORIGINAL_PATHS)
+                                               .and_return(Pathname("/usr/bin/arbitre"))
 
-      allow(Formula).to receive(:[]).with("actionlint").and_return(formula)
-      allow(formula).to receive(:ensure_installed!).with(latest:       true,
-                                                         reason:       "GitHub Actions checks",
-                                                         executable:   "actionlint",
-                                                         version_args: ["-version"])
-                                                   .and_return(Pathname.new("/usr/bin/actionlint"))
+      expect(described_class.arbitre).to eq(Pathname("/usr/bin/arbitre"))
+    end
 
-      expect(described_class.actionlint).to eq(Pathname.new("/usr/bin/actionlint"))
+    context "when arbitre is missing" do
+      before do
+        allow(described_class).to receive(:which).with("arbitre", ORIGINAL_PATHS).and_return(nil)
+        allow(Utils::BrewCommand).to receive(:run!)
+        allow($stderr).to receive(:puts)
+      end
+
+      it "returns the path the cask links" do
+        expect(described_class.arbitre).to eq(HOMEBREW_PREFIX/"bin/arbitre")
+      end
+
+      it "installs the cask" do
+        expect(Utils::BrewCommand).to receive(:run!).with("install", "--cask", "jdx/arbitre/arbitre")
+
+        described_class.arbitre
+      end
     end
   end
 

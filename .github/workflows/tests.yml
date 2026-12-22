@@ -49,8 +49,11 @@ jobs:
       - name: Install Bundler RubyGems
         run: brew install-bundler-gems --groups=style,typecheck
 
-      - name: Install actionlint, shellcheck and shfmt
-        run: brew install actionlint shellcheck shfmt
+      - name: Install arbitre, shellcheck and shfmt
+        run: |
+          brew tap jdx/arbitre https://github.com/jdx/arbitre
+          brew install --cask jdx/arbitre/arbitre
+          brew install shellcheck shfmt
 
       - name: Cache style cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

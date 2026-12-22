@@ -1,5 +1,5 @@
 # This file is synced from the `.github` repository, do not modify it directly.
-name: Actionlint
+name: Arbitre
 
 on:
   push:
@@ -13,7 +13,7 @@ defaults:
     shell: bash -xeuo pipefail {0}
 
 concurrency:
-  group: "actionlint-${{ github.ref }}"
+  group: "arbitre-${{ github.ref }}"
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -39,7 +39,7 @@ jobs:
         run: |
           status=0
           git grep --line-number --word-regexp --extended-regexp 'brew[[:space:]]+ruby' -- \
-            .github ':(glob)**/action.yml' ':(glob)**/action.yaml' ':!.github/workflows/actionlint.yml' || status=$?
+            .github ':(glob)**/action.yml' ':(glob)**/action.yaml' ':!.github/workflows/arbitre.yml' || status=$?
           if [[ "${status}" -eq 0 ]]
           then
             echo "::error::Use a dedicated brew command or Homebrew/actions/setup-ruby instead of \`brew ruby\`."
@@ -92,9 +92,9 @@ jobs:
           sed -i 's|shell: /bin/bash -x|shell: bash -x|' .github/workflows/*.y*ml
 
           # In homebrew-core, the JSON matcher needs to be accessible to the container host.
-          cp "$(brew --repository)/.github/actionlint-matcher.json" "$HOME"
+          cp "$(brew --repository)/.github/arbitre-matcher.json" "$HOME"
 
-          echo "::add-matcher::$HOME/actionlint-matcher.json"
+          echo "::add-matcher::$HOME/arbitre-matcher.json"
 
       - run: arbitre --profile correctness --oneline
 

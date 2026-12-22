@@ -22,7 +22,7 @@ module Homebrew
 
       ruby_files = T.let([], T::Array[Pathname])
       shell_files = T.let([], T::Array[Pathname])
-      actionlint_files = T.let([], T::Array[Pathname])
+      arbitre_files = T.let([], T::Array[Pathname])
       Array(files).map { Pathname(it) }
                   .each do |path|
         # Check an explicitly named formula alias at its target under the installed tap.
@@ -37,7 +37,7 @@ module Homebrew
         when ".sh"
           shell_files << path
         when ".yml"
-          actionlint_files << path if path.realpath.to_s.include?("/.github/workflows/")
+          arbitre_files << path if path.realpath.to_s.include?("/.github/workflows/")
         else
           if shell_scripts.include?(path)
             shell_files << path
@@ -51,32 +51,33 @@ module Homebrew
             path.glob("**/*.sh")
                 .reject { |file_path| file_path.to_s.include?("/vendor/") || file_path.directory? }
           end
-          actionlint_files += (path/".github/workflows").glob("*.y{,a}ml")
+          arbitre_files += (path/".github/workflows").glob("*.y{,a}ml")
         end
       end
 
       rubocop_needed = files.blank? || ruby_files.any?
       shell_needed = files.blank? || shell_files.any?
 
-      actionlint_files = github_workflow_files if files.blank? && actionlint_files.blank?
-      has_actionlint_workflow = actionlint_files.any? do |path|
-        path.to_s.end_with?("/.github/workflows/actionlint.yml")
+      arbitre_files = github_workflow_files if files.blank? && arbitre_files.blank?
+      has_arbitre_workflow = arbitre_files.any? do |path|
+        # Homebrew's official taps name theirs `actionlint.yml`.
+        path.to_s.end_with?("/.github/workflows/arbitre.yml", "/.github/workflows/actionlint.yml")
       end
-      odebug "actionlint workflow detected. Skipping actionlint checks." if has_actionlint_workflow
-      actionlint_needed = files.blank? || (!has_actionlint_workflow && actionlint_files.any?)
+      odebug "arbitre workflow detected. Skipping arbitre checks." if has_arbitre_workflow
+      arbitre_needed = files.blank? || (!has_arbitre_workflow && arbitre_files.any?)
 
       # Resolve the linter executables (installing them if necessary) before
       # spawning threads so those threads cannot race to install formulae.
-      shellcheck_path = (shellcheck if shell_needed || actionlint_needed)
+      shellcheck_path = (shellcheck if shell_needed || arbitre_needed)
       shfmt_path = (shfmt if shell_needed)
-      actionlint_path = (actionlint if actionlint_needed)
+      arbitre_path = (arbitre if arbitre_needed)
 
       shellcheck_out = StringIO.new
       shellcheck_err = StringIO.new
       shfmt_out = StringIO.new
       shfmt_err = StringIO.new
-      actionlint_out = StringIO.new
-      actionlint_err = StringIO.new
+      arbitre_out = StringIO.new
+      arbitre_err = StringIO.new
 
       # Run the shell and GitHub Actions checks on background threads with
       # buffered output while RuboCop runs on the main thread.
@@ -95,10 +96,10 @@ module Homebrew
                                                    out: shfmt_out, err: shfmt_err)
         [shellcheck_result, shfmt_result]
       end
-      actionlint_thread = Thread.new do
-        !actionlint_needed ||
-          run_actionlint!(actionlint_files, actionlint_path:, shellcheck_path:,
-                          out: actionlint_out, err: actionlint_err)
+      arbitre_thread = Thread.new do
+        !arbitre_needed ||
+          run_arbitre!(arbitre_files, arbitre_path:, shellcheck_path:,
+                          out: arbitre_out, err: arbitre_err)
       end
 
       rubocop_result = if rubocop_needed
@@ -110,12 +111,12 @@ module Homebrew
       end
 
       shellcheck_result, shfmt_result = shell_thread.value
-      actionlint_result = actionlint_thread.value
+      arbitre_result = arbitre_thread.value
 
       [
         [shellcheck_out, shellcheck_err],
         [shfmt_out, shfmt_err],
-        [actionlint_out, actionlint_err],
+        [arbitre_out, arbitre_err],
       ].each do |out, err|
         $stdout.print out.string
         $stderr.print err.string
@@ -127,7 +128,7 @@ module Homebrew
           T.cast(shellcheck_result, T::Array[T::Hash[String, T.untyped]]),
         )
       else
-        !!(rubocop_result && shellcheck_result && shfmt_result && actionlint_result)
+        !!(rubocop_result && shellcheck_result && shfmt_result && arbitre_result)
       end
     end
   end
